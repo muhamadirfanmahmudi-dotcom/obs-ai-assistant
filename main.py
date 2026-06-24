@@ -21,6 +21,11 @@ from assistant import create_client, chat_completion, process_conversation
 
 class AIAssistantApp:
     def __init__(self):
+        # 创建隐藏的主窗口，所有 UI 都基于它
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.root.title("AI 知识库助手")
+
         self.config = None
         self.client = None
         self.hotkey_manager = HotkeyManager()
@@ -41,9 +46,6 @@ class AIAssistantApp:
         # 创建 DeepSeek 客户端
         self.client = create_client(self.config)
 
-        # 测试 API 连通性（可选）
-        # self.test_api()
-
         # 注册快捷键
         ok, msg = self.hotkey_manager.register(
             self.config.get("hotkey", "ctrl+alt+a"),
@@ -53,42 +55,35 @@ class AIAssistantApp:
             print(msg)
             # 不退出，让用户可以从托盘打开
 
-        # 启动托盘图标
+        # 启动托盘图标（在后台线程）
         self.setup_tray()
+        tray_thread = threading.Thread(target=self.tray_icon.run, daemon=True)
+        tray_thread.start()
 
-        # 保持主线程运行
         print("AI 助手已启动，按快捷键或点击托盘图标打开对话窗口")
-        self.tray_icon.run()
 
-    def test_api(self):
-        """简单测试 API 是否可用"""
-        try:
-            response = chat_completion(
-                self.client,
-                self.config["model"],
-                [{"role": "user", "content": "你好"}],
-                temperature=0.7
-            )
-            print(f"API 测试响应: {response[:100]}...")
-        except Exception as e:
-            print(f"API 测试失败: {e}")
+        # 主线程运行 tkinter 事件循环
+        self.root.mainloop()
 
     def show_chat_window(self):
         """显示或唤起聊天窗口"""
+        # 在主线程中执行 UI 操作
+        self.root.after(0, self._show_chat_window_impl)
+
+    def _show_chat_window_impl(self):
+        """实际显示窗口（在主线程调用）"""
         if self.chat_window is None or self.chat_window.window is None or not self.chat_window.window.winfo_exists():
             self.messages = []  # 新窗口，重置对话
             self.chat_window = ChatWindow(
                 self.config,
                 on_send_message=self.handle_user_message,
                 on_finish_conversation=self.handle_finish_conversation,
-                on_close=self.on_chat_window_close
+                on_close=self.on_chat_window_close,
+                root=self.root
             )
-            # 在独立线程运行 UI，避免阻塞托盘
-            ui_thread = threading.Thread(target=self.chat_window.run, daemon=True)
-            ui_thread.start()
+            self.chat_window.show()
         else:
-            # 窗口已存在，提升到最前
-            self.chat_window.window.after(0, self.chat_window.show)
+            self.chat_window.show()
 
     def handle_user_message(self, content):
         """处理用户发送的消息"""
@@ -132,6 +127,11 @@ class AIAssistantApp:
 
     def open_settings(self):
         """打开配置对话框"""
+        # 在主线程中执行
+        self.root.after(0, self._open_settings_impl)
+
+    def _open_settings_impl(self):
+        """实际打开设置（在主线程调用）"""
         new_config = show_config_dialog(self.config, title="修改配置")
         if new_config is not None:
             self.config = new_config
@@ -154,6 +154,7 @@ class AIAssistantApp:
         self.hotkey_manager.unregister()
         if self.tray_icon:
             self.tray_icon.stop()
+        self.root.quit()
         sys.exit(0)
 
     def setup_tray(self):

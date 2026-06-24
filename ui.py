@@ -8,11 +8,12 @@ import threading
 
 
 class ChatWindow:
-    def __init__(self, config, on_send_message, on_finish_conversation, on_close=None):
+    def __init__(self, config, on_send_message, on_finish_conversation, on_close=None, root=None):
         self.config = config
         self.on_send_message = on_send_message
         self.on_finish_conversation = on_finish_conversation
         self.on_close = on_close
+        self.root = root  # 如果提供，使用 Toplevel；否则独立 Tk
 
         self.window = None
         self.history_text = None
@@ -24,7 +25,10 @@ class ChatWindow:
 
     def build(self):
         """构建窗口"""
-        self.window = tk.Tk()
+        if self.root is not None:
+            self.window = tk.Toplevel(self.root)
+        else:
+            self.window = tk.Tk()
         self.window.title("AI 知识库助手")
         self.window.geometry("600x700")
         self.window.minsize(500, 500)
@@ -239,7 +243,9 @@ class ChatWindow:
         self.input_box.focus_set()
 
     def run(self):
-        """启动主循环"""
+        """启动主循环（仅在没有外部 root 时使用）"""
+        if self.root is not None:
+            raise RuntimeError("当提供外部 root 时，不应调用 run()，请使用 show()")
         if self.window is None or not self.window.winfo_exists():
             self.build()
         self.window.mainloop()
