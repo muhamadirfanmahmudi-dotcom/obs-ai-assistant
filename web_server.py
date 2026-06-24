@@ -7,14 +7,13 @@ import sys
 import webbrowser
 import threading
 import logging
-from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, render_template, request, jsonify, redirect, url_for
 
 from config import init_config, load_config, save_config, show_config_dialog
-from assistant import create_client, chat_completion, process_conversation
+from conversation import ConversationManager
 from note_writer import write_new_note
 
 # 配置日志
@@ -31,28 +30,16 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__, template_folder="web_ui/templates", static_folder="web_ui/static")
 
 # 全局状态
-client = None
+conversation_manager = None
 config = None
-messages = []
 
 
 def init_app():
     """初始化应用"""
-    global client, config
+    global config, conversation_manager
     config = init_config()
-    client = create_client(config)
+    conversation_manager = ConversationManager(config)
     logger.info(f"应用初始化完成，知识库路径: {config.get('vault_path')}, Inbox: {config.get('inbox_folder')}")
-
-
-def get_status():
-    """获取当前状态"""
-    return {
-        "configured": config is not None and bool(config.get("api_key")),
-        "vault_path": config.get("vault_path", "") if config else "",
-        "inbox_folder": config.get("inbox_folder", "") if config else "",
-        "model": config.get("model", "") if config else "",
-        "message_count": len(messages)
-    }
 
 
 @app.route("/")
@@ -71,7 +58,14 @@ def config_page():
 
 @app.route("/api/status")
 def api_status():
-    return jsonify(get_status())
+    """获取当前状态"""
+    return jsonify({
+        "configured": config is not None and bool(config.get("api_key")),
+        "vault_path": config.get("vault_path", "") if config else "",
+        "inbox_folder": config.get("inbox_folder", "") if config else "",
+        "model": config.get("model", "") if config else "",
+        "message_count": len(conversation_manager.get_messages()) if conversation_manager else 0
+    })
 
 
 @app.route("/api/config", methods=["GET"])
@@ -86,7 +80,7 @@ def api_get_config():
 @app.route("/api/config", methods=["POST"])
 def api_save_config():
     """保存配置"""
-    global config, client
+    global config, conversation_manager
     data = request.json
 
     new_config = {
@@ -109,7 +103,7 @@ def api_save_config():
 
     config = new_config
     save_config(config)
-    client = create_client(config)
+    conversation_manager = ConversationManager(config)
 
     return jsonify({"success": True})
 
@@ -117,51 +111,35 @@ def api_save_config():
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
     """发送消息给 AI"""
-    global messages
     data = request.json
     user_message = data.get("message", "").strip()
 
     if not user_message:
         return jsonify({"success": False, "error": "消息不能为空"})
 
-    messages.append({"role": "user", "content": user_message})
+    success, response = conversation_manager.chat(user_message)
 
-    response = chat_completion(
-        client,
-        config["model"],
-        [{"role": "system", "content": "你是一位个人知识库助手，帮助用户梳理想法、记录灵感。回答简洁、有条理。"}] + messages,
-        temperature=0.7
-    )
-
-    if response.startswith("API 调用失败"):
-        messages.pop()  # 移除失败的用户消息
+    if not success:
         return jsonify({"success": False, "error": response})
-
-    messages.append({"role": "assistant", "content": response})
 
     return jsonify({
         "success": True,
         "message": response,
-        "message_count": len(messages)
+        "message_count": len(conversation_manager.get_messages())
     })
 
 
 @app.route("/api/finish", methods=["POST"])
 def api_finish():
     """结束对话并整理笔记"""
-    global messages
+    messages = conversation_manager.get_messages()
     if not messages:
         return jsonify({"success": False, "error": "还没有对话内容"})
 
     logger.info(f"开始整理对话，当前消息数: {len(messages)}")
     logger.info(f"目标路径: {config['vault_path']}/{config['inbox_folder']}")
 
-    results = process_conversation(
-        config,
-        messages,
-        config["vault_path"],
-        config["inbox_folder"]
-    )
+    results = conversation_manager.finish()
 
     # 记录结果
     for r in results:
@@ -169,9 +147,6 @@ def api_finish():
             logger.error(f"整理失败: {r}")
         else:
             logger.info(f"整理成功: {r.get('title')} -> {r.get('path')}")
-
-    # 清空对话
-    messages = []
 
     return jsonify({
         "success": True,
@@ -205,8 +180,7 @@ def api_test_write():
 @app.route("/api/clear", methods=["POST"])
 def api_clear():
     """清空对话"""
-    global messages
-    messages = []
+    conversation_manager.clear()
     return jsonify({"success": True})
 
 
@@ -215,7 +189,7 @@ def api_history():
     """获取当前对话历史"""
     return jsonify({
         "success": True,
-        "messages": messages
+        "messages": conversation_manager.get_messages()
     })
 
 

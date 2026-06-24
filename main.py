@@ -1,11 +1,10 @@
 """
-AI 知识库助手 - 主程序入口
+AI 知识库助手 - 桌面版主程序入口
 """
 import os
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox
 
 # 将当前目录加入路径，方便导入
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +15,7 @@ from PIL import Image, ImageDraw
 from config import init_config, load_config, save_config, show_config_dialog
 from ui import ChatWindow
 from hotkey import HotkeyManager
-from assistant import create_client, chat_completion, process_conversation
+from conversation import ConversationManager
 
 
 class AIAssistantApp:
@@ -27,11 +26,10 @@ class AIAssistantApp:
         self.root.title("AI 知识库助手")
 
         self.config = None
-        self.client = None
+        self.conversation = None
         self.hotkey_manager = HotkeyManager()
         self.chat_window = None
         self.tray_icon = None
-        self.messages = []  # 当前对话历史
         self.running = True
 
     def run(self):
@@ -43,8 +41,8 @@ class AIAssistantApp:
             print(str(e))
             sys.exit(0)
 
-        # 创建 DeepSeek 客户端
-        self.client = create_client(self.config)
+        # 创建对话管理器
+        self.conversation = ConversationManager(self.config)
 
         # 注册快捷键
         ok, msg = self.hotkey_manager.register(
@@ -73,7 +71,7 @@ class AIAssistantApp:
     def _show_chat_window_impl(self):
         """实际显示窗口（在主线程调用）"""
         if self.chat_window is None or self.chat_window.window is None or not self.chat_window.window.winfo_exists():
-            self.messages = []  # 新窗口，重置对话
+            self.conversation.clear()  # 新窗口，重置对话
             self.chat_window = ChatWindow(
                 self.config,
                 on_send_message=self.handle_user_message,
@@ -87,43 +85,17 @@ class AIAssistantApp:
 
     def handle_user_message(self, content):
         """处理用户发送的消息"""
-        self.messages.append({"role": "user", "content": content})
-
-        # 调用 DeepSeek
-        response = chat_completion(
-            self.client,
-            self.config["model"],
-            [{"role": "system", "content": "你是一位个人知识库助手，帮助用户梳理想法、记录灵感。回答简洁、有条理。"}] + self.messages,
-            temperature=0.7
-        )
-
-        if response.startswith("API 调用失败"):
-            return response
-
-        self.messages.append({"role": "assistant", "content": response})
+        success, response = self.conversation.chat(content)
         return response
 
     def handle_finish_conversation(self):
         """处理结束并整理"""
-        if not self.messages:
-            return []
-
-        results = process_conversation(
-            self.config,
-            self.messages,
-            self.config["vault_path"],
-            self.config["inbox_folder"]
-        )
-
-        # 清空当前对话
-        self.messages = []
-
-        return results
+        return self.conversation.finish()
 
     def on_chat_window_close(self):
         """聊天窗口关闭回调"""
         self.chat_window = None
-        self.messages = []
+        self.conversation.clear()
 
     def open_settings(self):
         """打开配置对话框"""
@@ -145,8 +117,8 @@ class AIAssistantApp:
             )
             print(msg)
 
-            # 重新创建客户端
-            self.client = create_client(self.config)
+            # 重新创建对话管理器
+            self.conversation = ConversationManager(self.config)
 
     def exit_app(self):
         """退出应用"""

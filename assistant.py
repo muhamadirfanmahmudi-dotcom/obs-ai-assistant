@@ -4,10 +4,14 @@ AI 助手核心模块
 1. 分析对话主题
 2. 扩写每个主题的笔记正文
 3. 判断与已有笔记的关联和合并策略
+
+提示词统一从 prompts/ 目录加载
 """
 import json
 import re
 from openai import OpenAI
+
+from prompts import load
 
 
 def format_messages_for_prompt(messages):
@@ -50,41 +54,7 @@ def analyze_topics(client, config, messages, existing_notes_context):
     返回 topics 列表
     """
     conversation_text = format_messages_for_prompt(messages)
-
-    system_prompt = """你是一位个人知识库整理专家。你的任务是把用户和 AI 的对话整理成多个主题笔记。
-
-请仔细阅读整段对话，识别出其中涉及的**不同主题、领域、维度或方面**。
-
-对每个主题，输出以下信息（JSON 格式）：
-- title: 主题标题，简短清晰，适合作为 Obsidian 笔记标题
-- summary: 核心要点摘要，3-5 句话
-- tags: 3-8 个标签，用于分类
-- action: "create" 或 "append
-create 表示应该新建笔记
-append 表示这个主题和知识库中已有笔记高度相关，应该追加到已有笔记
-- target_note: 如果 action 是 append，填写目标笔记的标题或文件名；如果是 create，填 null
-- related_notes: 数组，列出与这个主题相关的已有笔记标题（3-8 个）
-
-输出必须是合法的 JSON，格式如下：
-{
-  "topics": [
-    {
-      "title": "...",
-      "summary": "...",
-      "tags": ["..."],
-      "action": "create",
-      "target_note": null,
-      "related_notes": ["..."]
-    }
-  ]
-}
-
-注意：
-1. 主题之间要有区分度，不要把所有内容合并成一个大主题
-2. 只输出 JSON，不要输出其他解释文字
-3. 标签不要包含空格，用中文或英文都可以
-4. 如果对话很简短、只有一个主题，就只输出一个 topic
-"""
+    system_prompt = load("analyze_topics")
 
     user_prompt = f"""以下是我和 AI 助手的完整对话：
 
@@ -120,17 +90,7 @@ def expand_topic(client, config, topic, messages):
     将单个主题扩写成完整的 Markdown 笔记正文
     """
     conversation_text = format_messages_for_prompt(messages)
-
-    system_prompt = """你是一位专业的知识笔记写手。请根据提供的主题摘要和原始对话，撰写一篇结构化的 Markdown 笔记正文。
-
-要求：
-1. 用中文写作
-2. 内容要完整、有信息量，但避免冗长
-3. 使用 Markdown 格式：标题、列表、加粗等
-4. 不要包含 frontmatter
-5. 不要写"根据对话"这类套话，直接输出知识内容
-6. 如果主题涉及多个方面，可以分小节
-"""
+    system_prompt = load("expand_topic")
 
     user_prompt = f"""主题标题: {topic['title']}
 
