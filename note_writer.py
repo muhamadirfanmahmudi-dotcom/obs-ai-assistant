@@ -139,8 +139,27 @@ def build_frontmatter(title, tags, related_notes=None, source="AI助手对话"):
     if related_notes:
         related_clean = [r for r in related_notes if r]
         if related_clean:
-            lines.append(f"related: {' '.join([f'[[{r}]]' for r in related_clean])}")
+            lines.append("related:")
+            for r in related_clean:
+                lines.append(f"  - \"[[{r}]]\"")
     lines.append("---")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def build_related_section(related_notes):
+    """构建正文中的相关笔记部分"""
+    if not related_notes:
+        return ""
+
+    related_clean = [r for r in related_notes if r]
+    if not related_clean:
+        return ""
+
+    lines = ["## 相关笔记", ""]
+    for r in related_clean:
+        lines.append(f"- [[{r}]]")
     lines.append("")
 
     return "\n".join(lines)
@@ -170,7 +189,8 @@ def write_new_note(vault_path, inbox_folder, title, body, tags=None, related_not
         counter += 1
 
     frontmatter = build_frontmatter(title, tags, related_notes)
-    content = frontmatter + f"# {title}\n\n{body}\n"
+    related_section = build_related_section(related_notes)
+    content = frontmatter + f"# {title}\n\n{body}\n\n{related_section}"
 
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(content)
