@@ -4,6 +4,7 @@ const chatHistory = document.getElementById('chat-history');
 const messageInput = document.getElementById('message-input');
 const sendBtn = document.getElementById('send-btn');
 const finishBtn = document.getElementById('finish-btn');
+const testWriteBtn = document.getElementById('test-write-btn');
 const statusText = document.getElementById('status-text');
 const resultModal = document.getElementById('result-modal');
 const resultBody = document.getElementById('result-body');
@@ -219,6 +220,33 @@ function escapeHtml(text) {
 sendBtn.addEventListener('click', sendMessage);
 
 finishBtn.addEventListener('click', finishConversation);
+
+testWriteBtn.addEventListener('click', async () => {
+    if (isProcessing) return;
+    if (!confirm('我要写一个测试文件到你的 Inbox 文件夹，确认吗？')) return;
+
+    setProcessing(true);
+    statusText.textContent = '正在测试写入...';
+
+    try {
+        const response = await fetch('/api/test-write', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json();
+
+        if (data.success) {
+            alert(`测试写入成功！\n文件路径: ${data.path}\n\n请去 Obsidian 的 Inbox 文件夹查看。`);
+        } else {
+            alert(`测试写入失败: ${data.error || '未知错误'}`);
+        }
+    } catch (err) {
+        alert(`请求失败: ${err.message}`);
+    } finally {
+        setProcessing(false);
+        statusText.textContent = '就绪';
+    }
+});
 
 messageInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
