@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 助手 - 配置</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app config-page">
+        <div class="config-card">
+            <h1>AI 助手配置</h1>
+            <p class="subtitle">这些信息只保存在本地 config.json 中</p>
+
+            <form id="config-form">
+                <div class="form-group">
+                    <label for="vault_path">知识库路径</label>
+                    <input type="text" id="vault_path" name="vault_path" placeholder="E:\obs" required>
+                    <span class="hint">你的 Obsidian Vault 根目录</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="inbox_folder">Inbox 文件夹名</label>
+                    <input type="text" id="inbox_folder" name="inbox_folder" value="00-Inbox" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="api_key">DeepSeek API Key</label>
+                    <input type="password" id="api_key" name="api_key" placeholder="sk-..." required>
+                </div>
+
+                <div class="form-group">
+                    <label for="model">模型名</label>
+                    <input type="text" id="model" name="model" value="deepseek-v4-flash" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="base_url">API Base URL</label>
+                    <input type="text" id="base_url" name="base_url" value="https://api.deepseek.com/v1" required>
+                </div>
+
+                <div id="error-msg" class="error hidden"></div>
+                <div id="success-msg" class="success hidden"></div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">保存并进入助手</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        fetch('/api/config')
+            .then(r => r.json())
+            .then(data => {
+                if (data.vault_path) document.getElementById('vault_path').value = data.vault_path;
+                if (data.inbox_folder) document.getElementById('inbox_folder').value = data.inbox_folder;
+                if (data.model) document.getElementById('model').value = data.model;
+                if (data.base_url) document.getElementById('base_url').value = data.base_url;
+            });
+
+        document.getElementById('config-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorMsg = document.getElementById('error-msg');
+            const successMsg = document.getElementById('success-msg');
+            errorMsg.classList.add('hidden');
+            successMsg.classList.add('hidden');
+
+            const formData = {
+                vault_path: document.getElementById('vault_path').value.trim(),
+                inbox_folder: document.getElementById('inbox_folder').value.trim(),
+                api_key: document.getElementById('api_key').value.trim(),
+                model: document.getElementById('model').value.trim(),
+                base_url: document.getElementById('base_url').value.trim()
+            };
+
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(formData)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    successMsg.textContent = '保存成功，正在进入助手...';
+                    successMsg.classList.remove('hidden');
+                    setTimeout(() => {
+                        window.location.href = '/';
+                    }, 1000);
+                } else {
+                    errorMsg.textContent = result.error || '保存失败';
+                    errorMsg.classList.remove('hidden');
+                }
+            } catch (err) {
+                errorMsg.textContent = '请求失败: ' + err.message;
+                errorMsg.classList.remove('hidden');
+            }
+        });
+    </script>
+</body>
+</html>

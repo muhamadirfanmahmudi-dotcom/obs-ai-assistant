@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 知识库助手</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <div class="header-left">
+                <h1>🧠 AI 知识库助手</h1>
+                <span class="subtitle">和 AI 对话，自动生成 Obsidian 笔记</span>
+            </div>
+            <div class="header-right">
+                <span id="status-text" class="status">就绪</span>
+                <a href="/config" class="btn btn-secondary">设置</a>
+            </div>
+        </header>
+
+        <main class="chat-container">
+            <div id="chat-history" class="chat-history">
+                <div class="welcome">
+                    <h2>开始对话</h2>
+                    <p>告诉我你的想法、项目思路、读书笔记...</p>
+                    <p>聊完后点右下角「结束并整理」，我会自动生成多个 Obsidian 笔记。</p>
+                </div>
+            </div>
+        </main>
+
+        <footer class="input-area">
+            <div class="input-row">
+                <textarea id="message-input" placeholder="输入消息...（Enter 发送，Shift+Enter 换行）" rows="3"></textarea>
+                <div class="input-buttons">
+                    <button id="send-btn" class="btn btn-primary">发送</button>
+                    <button id="finish-btn" class="btn btn-accent">结束并整理</button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 结果弹窗 -->
+    <div id="result-modal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>整理完成</h2>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <div id="result-body" class="modal-body"></div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="closeModal()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
